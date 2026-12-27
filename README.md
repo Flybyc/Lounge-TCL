@@ -1,6 +1,8 @@
 ## Lounge TCL 1.2.1-tcl.2
 
-Cette adaptation communautaire de Lounge pour les téléviseurs TCL Fire TV intègre Wholphin, les menus Fire OS et une galerie de veille. Le service facultatif Retour Lounge TCL complète Home on Fire. [Installation, compilation et limites](TCL.md)
+This community fork of [Lounge](https://github.com/Gingerbreadfork/lounge) adds Fire TV settings, Wholphin deep links and a backdrop gallery for TCL Fire TVs. The optional Retour Lounge TCL service works alongside Home on Fire.
+
+[Download both APKs](../../releases/latest) · [Installation and setup](TCL.md) · [Windows build instructions](TCL.md#build-on-windows)
 
 ---
 
@@ -20,10 +22,10 @@ Cette adaptation communautaire de Lounge pour les téléviseurs TCL Fire TV int�
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Gingerbreadfork/lounge?style=flat-square&labelColor=412399&color=FFA86B&label=release" alt="Latest release"></a>
-  <a href="../../actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/Gingerbreadfork/lounge/check.yml?branch=main&style=flat-square&labelColor=412399&color=FFA86B&label=build" alt="Build status"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Flybyc/Lounge-TCL?style=flat-square&labelColor=412399&color=FFA86B&label=release" alt="Latest release"></a>
+  <a href="../../actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/Flybyc/Lounge-TCL/check.yml?branch=main&style=flat-square&labelColor=412399&color=FFA86B&label=build" alt="Build status"></a>
   <img src="https://img.shields.io/badge/Android_TV-9%2B-FFA86B?style=flat-square&labelColor=412399" alt="Android TV 9 and up">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Gingerbreadfork/lounge?style=flat-square&labelColor=412399&color=FFA86B" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Flybyc/Lounge-TCL?style=flat-square&labelColor=412399&color=FFA86B" alt="MIT license"></a>
 </p>
 
 <p align="center"><sub>One APK, no account. Copy it to a USB stick, open it on the TV, and you're about five minutes from a new home screen. <a href="#installing-on-a-tv">Full steps</a>.</sub></p>
@@ -326,93 +328,7 @@ translation or add a language, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 ## Installing on a TV
 
-Download `Lounge-<version>.apk` from the [Releases](../../releases) page, or build it yourself
-(below). It runs on Android TV and Google TV from Android 9, and needs no root.
-
-### With a USB stick
-
-1. Copy the APK onto a USB stick and plug it into the TV.
-2. Open the APK with a file manager on the TV. Google TV has none built in, but any from the
-   Play Store will do. The first time, Android asks you to let that file manager install apps.
-3. Open Lounge. Its setup makes it the home screen through **Power Setup**: when asked, turn on
-   USB debugging in Developer options, then tick Always allow on the TV's prompt and choose
-   Allow. Leave USB debugging on afterwards: the TV controls and the phone's keys in other apps
-   need it, and Power Setup says what stops working without it. If you already run Shizuku,
-   choose Use Shizuku instead.
-
-No USB stick? Install **Downloader** from the Play Store, open
-`github.com/Gingerbreadfork/lounge/releases` in it, choose the APK, and carry on from step 3.
-
-If the TV asks which home to use the next time you press Home, pick Lounge and choose Always.
-Settings, Default home screen lists every way, and the TV's own home stays installed, so casting
-and the TV guide keep working.
-
-### With ADB
-
-With USB debugging on and a computer on the same network, this installs Lounge and makes it the
-home screen; press Home and its setup starts:
-
-```sh
-adb connect <tv>:5555
-adb install -r Lounge-<version>.apk
-adb shell cmd package set-home-activity tv.lounge.launcher/.MainActivity
-```
-
-On Google TV the stock home and its setup app outrank any home you choose, so switch them off too.
-They stay installed, and `pm enable` with the same names brings them back; do that before you
-uninstall Lounge, or the TV is left without a home screen (see [Removing Lounge](#removing-lounge)).
-
-```sh
-adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
-adb shell pm disable-user --user 0 com.google.android.tungsten.setupwraith
-```
-
-Power Setup does all of this from the TV too, and can undo it. It also grants the optional
-permissions, lets pop-ups from the home show over other apps, drives the TV over HDMI-CEC, sets
-the screensaver, offers faster system animations and compiles Lounge ahead of time, showing each
-command before it runs it. If an update later puts the TV's own home back, Lounge notices and
-Settings, Access puts it right in one press.
-
-### Updates
-
-Lounge checks the [Releases](../../releases) page twice a day and downloads a newer APK, which has
-to match the hash in the release's `SHA256SUMS` and be signed with the same key as the Lounge you
-have. It installs as you turn the TV off, so a film is left alone. On a TV that is never seen to
-go off it installs a day later while you're in another app with nothing playing, and after three
-days whatever plays. A TV that was asleep or offline catches up once it is back.
-Each release carries a profile, and where Android accepts it the update is compiled as it
-installs, so it is quick from its first start. From Android 12 there is no prompt after the first
-update, and with Power Setup none at all; otherwise a tile on the home screen offers it. On Google
-TV, Play Protect may warn the first time that it doesn't know the developer: choose More details,
-then Install anyway. If you'd rather decide yourself, set New versions in Settings, Updates to Tell
-me first: Lounge then says on the home screen that there is a new version and downloads nothing
-until you ask. Set it to Off to manage updates another way, for example with
-[Obtainium](https://github.com/ImranR98/Obtainium) pointed at this repository.
-
-### Removing Lounge
-
-A few changes outlast Lounge: home screens Power Setup switched off, apps Kids mode holds closed,
-faster animations and Lounge as the screensaver. In Settings, About and updates, **Remove Lounge**
-lists the ones on this TV, puts each back through Power Setup, and then opens Android's own
-uninstall dialog. It won't uninstall while a home screen is still switched off or apps are still
-held, so the TV is never left without a home screen or with apps nothing can open. If Kids mode
-is on, turn it off first.
-
-To do the same by hand: turn Kids mode off, run each "Turn … back on" in Power Setup, and Normal
-system animations if you ran the faster ones, and put the screensaver back under Settings, Look,
-Screensaver. Then uninstall Lounge under Apps in the TV's settings, or with
-`adb uninstall tv.lounge.launcher`, and press Home; if Android asks which home to use, pick the
-TV's own and choose Always. Permissions and the Remote buttons service go with the app. USB
-debugging stays on until you turn it off in Developer options.
-
-Already uninstalled and stuck without a home screen? Turn the stock home back on over ADB, and let
-go of any app Kids mode still holds by its package name:
-
-```sh
-adb shell pm enable com.google.android.apps.tv.launcherx
-adb shell pm enable com.google.android.tungsten.setupwraith
-adb shell pm unsuspend <package>
-```
+Follow the [Fire TV installation guide](TCL.md#install-or-update) for the launcher and optional accessibility helper. The guide covers ADB authorization, in-place updates, Home on Fire and Wholphin. Download updates from [Lounge TCL releases](../../releases/latest). Power Setup is optional for the Fire OS restart shortcut.
 
 ## How it's built
 
@@ -447,13 +363,13 @@ tools/plugins/build.sh                      # bundles and signs the built-in plu
 cd android && ./gradlew :app:assembleRelease
 ```
 
-Gradle runs the Rust and web builds itself: it compiles the core for both ABIs with cargo-ndk,
+Gradle runs the Rust and web builds itself: it compiles the core for armeabi-v7a with cargo-ndk,
 generates the Kotlin bindings, and builds the companion with pnpm when `node_modules` is present.
 It looks for NDK 27.2.12479018 under `~/Android/Sdk`; set `ANDROID_NDK_HOME` if yours is
 elsewhere. The plugin publisher key is created on first use at `~/.config/lounge/publisher.key`
 and never enters the tree.
 
-There are three build types: `debug` installs beside a release as `tv.lounge.launcher.debug`,
+There are three build types: `debug` installs beside a release as `tv.lounge.launcher.tcl.debug`,
 `release` is shrunk with R8 and carries a baseline profile, and `profile` exists only to capture
 that profile with `tools/baseline-profile.sh`. Release builds are signed with the debug key unless
 `lounge.storeFile`, `lounge.storePassword`, `lounge.keyAlias` and `lounge.keyPassword` are set in

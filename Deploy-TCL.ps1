@@ -1,6 +1,6 @@
 param([string]$Tv=$env:LOUNGE_TV,[switch]$Install,[switch]$Debug)
 $ErrorActionPreference='Stop'
-if (!$Tv) { throw 'Indiquez -Tv IP:5555 ou définissez LOUNGE_TV.' }
+if (!$Tv) { throw 'Specify -Tv IP:5555 or set LOUNGE_TV.' }
 $adb="$HOME\AppData\Local\Android\Sdk\platform-tools\adb.exe"
 if ($env:ANDROID_HOME) { $adb="$env:ANDROID_HOME\platform-tools\adb.exe" }
 if (!(Test-Path $adb)) { $adb=(Get-Command adb.exe -ErrorAction Stop).Source }

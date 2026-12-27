@@ -1,31 +1,90 @@
 # Lounge TCL 1.2.1-tcl.2
 
-Portage de 1.0.2-tcl.2 sur Gingerbreadfork/lounge v1.2.1 (b202059ad082df8ee32e8010f6d7e5b19893ff37). Version compilée et installée sur TCL AFTDEC012E sous Fire OS 8. Paquet tv.lounge.launcher.tcl, version Android 40, armeabi-v7a.
+Lounge TCL 1.2.1-tcl.2 is based on [Lounge v1.2.1](https://github.com/Gingerbreadfork/lounge/releases/tag/v1.2.1). Tested on a TCL AFTDEC012E running Fire OS 8. The launcher requires 32-bit ARM support (`armeabi-v7a`).
 
-## Changements
+## Downloads
 
-- Si la connexion ADB interne est indisponible sur AFTDEC012E, « Redémarrer cette TV » ouvre « Appareil et logiciel ». Choisir « Redémarrer » dans Fire OS et confirmer.
-- Le service Android facultatif dans tools/RetourTCL utilise les événements d’accessibilité de changement de fenêtre pour reconnaître l’accueil Amazon. Il laisse à Home on Fire la gestion de la touche Accueil. Il privilégie le paquet TCL puis cherche Lounge officiel. Il nécessite une installation et une activation distinctes.
+| File | Purpose |
+| --- | --- |
+| [Lounge-TCL-1.2.1-tcl.2.apk](https://github.com/Flybyc/Lounge-TCL/releases/download/1.2.1-tcl.2/Lounge-TCL-1.2.1-tcl.2.apk) | Launcher with Fire TV settings, Wholphin integration and a backdrop gallery |
+| [Retour-Lounge-TCL-1.0.apk](https://github.com/Flybyc/Lounge-TCL/releases/download/1.2.1-tcl.2/Retour-Lounge-TCL-1.0.apk) | Optional accessibility service that returns to Lounge when the Amazon home screen appears |
 
-- Wholphin utilise la prise en charge native du plugin Jellyfin 1.2.1. Le nom Wholphin TCL et l’identifiant local.tcl.wholphin restent en place pour les anciennes rangées et la galerie. Activer la connexion automatique dans Wholphin avec un profil sans NIP pour les liens directs.
-- L’économiseur interne démarre après deux minutes dans Lounge. Il garde la galerie de fonds Jellyfin, le filtre de dimensions de 1.0.2-tcl.2, le délai de 30 secondes et la première touche de réveil. Le rendu et le préchargement proviennent de 1.2.1. Le maintien de l’écran cesse après 28 minutes supplémentaires. Fire OS décide de la veille physique.
-- Graphite, préférences TCL, raccourcis et réglages Amazon sont repris. Les sources des deux raccourcis externes se trouvent dans tools/TCL-shortcuts.
-- Retour à l’accueil au réveil expérimental. Uniquement pour le paquet TCL de production sur AFTDEC012E, avec Home on Fire actif ou le service Home de Lounge déjà configuré. La vérification repose sur les événements récents d’utilisation Android, sans les enregistrer. Elle exige l’accès aux statistiques d’utilisation déjà accordé. Le code ne change aucune permission. Il faut deux observations consécutives de l’accueil Amazon. La fenêtre est limitée à huit secondes et à deux tentatives. Sans événement récent, quand le processus est arrêté au réveil ou si Fire OS bloque le lancement en arrière-plan, le retour peut échouer. Le démarrage complet avec Home on Fire utilise BOOT_COMPLETED. Le service natif garde son propre démarrage.
+## Install or update
 
-## Construction sous Windows
+1. Download the APKs you want. Skip the source archives. On Fire TV, enable **ADB debugging** under **Settings → Device & Software → Developer Options**. If the menu is hidden, open **About** and press Select seven times on the device name.
+2. Connect your computer and TV to the same network. Open a terminal in the download folder with Android SDK Platform-Tools on your PATH. Replace `TV_IP` with the TV’s IP address. Accept the authorization prompt on the TV.
 
-Extraire dans un chemin court. Installer JDK 17 ou 21, SDK Android 37 et Build Tools 37, NDK 27.2.12479018, outils C++ MSVC, CMake, Python 3, Git Bash, Node et pnpm 10, Rust stable et cargo-ndk 4.1.2. Préparer les cibles avec rustup target add armv7-linux-androideabi wasm32-unknown-unknown. Les dépendances doivent être disponibles. Le script reconstruit le compagnon, les plugins, le moteur natif et les liaisons Kotlin.
+```sh
+adb connect TV_IP:5555
+adb -s TV_IP:5555 install -r Lounge-TCL-1.2.1-tcl.2.apk
+adb -s TV_IP:5555 shell am start -n tv.lounge.launcher.tcl/tv.lounge.launcher.MainActivity
+```
 
-Dans PowerShell, exécuter .\Build-TCL.ps1 pour un paquet debug parallèle. Le correctif automatique de réveil est inactif dans ce paquet afin de ne pas concurrencer l’installation principale.
+3. If you already use Home on Fire, keep it enabled and select **Lounge TCL** as its target. Leave the Amazon launcher enabled. For the optional wake check, grant Lounge TCL usage access so it can recognize recent Amazon home transitions.
 
-Pour la mise à jour, travailler sur le PC qui possède les clés d’origine. Configurer localement lounge.storeFile, lounge.storePassword, lounge.keyAlias et lounge.keyPassword dans le gradle.properties de l’utilisateur. Définir LOUNGE_PUBLISHER_KEY vers la clé originale du plugin. Lancer .\Build-TCL.ps1 -Release. Ne pas partager les fichiers de signature.
+```sh
+adb -s TV_IP:5555 shell cmd appops set tv.lounge.launcher.tcl GET_USAGE_STATS allow
+```
 
-## Vérification ADB
+4. To add **Retour Lounge TCL**, install the second APK and enable **Retour Lounge TCL** in the TV’s accessibility settings. It runs as a service and has no launcher icon. If Fire OS hides the switch, follow the [PowerShell instructions](https://github.com/Flybyc/Lounge-TCL/blob/1.2.1-tcl.2/TCL.md#enable-retour-lounge-tcl-with-powershell).
 
-.\Deploy-TCL.ps1 -Tv IP:5555 vérifie la cible. La variable LOUNGE_TV peut aussi fournir son adresse. Vérifier le modèle, la version, GET_USAGE_STATS, le service actif et le véritable composant HOME. Utiliser .\Deploy-TCL.ps1 -Tv IP:5555 -Install pour mettre à jour avec adb install -r et ouvrir Lounge. Ajouter -Debug pour l’application parallèle. Le script ne désinstalle rien et ne change aucun service.
+```sh
+adb -s TV_IP:5555 install -r Retour-Lounge-TCL-1.0.apk
+```
 
-Vérifier les réglages réseau, Bluetooth, applications et appareil, la galerie et l’ouverture d’un épisode. Tester plusieurs réveils depuis l’accueil, depuis un film et depuis HDMI. Vérifier aussi le démarrage complet. Si la signature est refusée, conserver l’installation et retrouver la clé initiale. Ne pas activer deux gestionnaires du bouton Home à la fois.
+5. Press Home and test a sleep/wake cycle. To restart when Lounge’s internal ADB connection is unavailable, choose **Settings → This TV → Restart this TV**, then choose **Restart** in the Fire OS device panel and confirm.
 
-## État
+An in-place update keeps data for an existing Lounge TCL installation signed with the same key. If Android reports a signature mismatch, stop and keep the installed app. Official Lounge uses a different package and stores its settings separately.
 
-Tests Kotlin isolés dans tools/TclTest.kt et simulation historique tools/TimerTest.kt. Vérification syntaxique Rust, XML et PowerShell. Compilation de production et installation par mise à jour vérifiées. Les 43 tests du plugin et les tests Kotlin TCL passent.
+## Wholphin and wake behavior
+
+Install Wholphin separately and sign in. In Lounge, configure **Settings → Plugins → Wholphin TCL** with your Jellyfin server. Automatic mode prefers Wholphin for opening titles. Jellyfin supplies the rows and artwork.
+
+Retour Lounge TCL observes window changes without reading window contents or intercepting remote keys. Home on Fire can continue handling Home. Wake behavior depends on the firmware and whether Android permits background launches.
+
+## Enable Retour Lounge TCL with PowerShell
+
+Use this option only if the service switch is missing. Install the helper first. Replace `TV_IP` below and run the block in PowerShell after authorizing ADB. This appends the service to the current list, preserving Home on Fire and other enabled services.
+
+```powershell
+$tv = 'TV_IP:5555'
+$service = 'local.tcl.retour/local.tcl.retour.Retour'
+$installed = adb -s $tv shell pm path local.tcl.retour
+if ($LASTEXITCODE -ne 0 -or $installed -notmatch '^package:') { throw 'Install Retour Lounge TCL first.' }
+$current = adb -s $tv shell settings get secure enabled_accessibility_services
+if ($LASTEXITCODE -ne 0 -or !$current) { throw 'Cannot read enabled services.' }
+$services = @($current.Trim() -split ':' | Where-Object { $_ -and $_ -ne 'null' })
+if ($service -notin $services -and 'local.tcl.retour/.Retour' -notin $services) {
+    $services += $service
+    adb -s $tv shell settings put secure enabled_accessibility_services ($services -join ':')
+    if ($LASTEXITCODE -ne 0) { throw 'Fire OS rejected the change.' }
+}
+adb -s $tv shell settings put secure accessibility_enabled 1
+adb -s $tv shell settings get secure enabled_accessibility_services
+```
+
+To turn the helper off, disable it under Accessibility or uninstall only `local.tcl.retour`. The helper prefers Lounge TCL and falls back to official Lounge if installed. Its [source](tools/RetourTCL) is separate from the launcher.
+
+## TCL behavior
+
+- The gallery starts after two idle minutes in Lounge and changes pictures every 30 seconds. The first key dismisses it. After another 28 minutes Lounge releases its keep-awake request. Fire OS controls physical sleep.
+- The built-in wake check runs on the AFTDEC012E release build with Home on Fire or the configured Lounge Home service. It requires two observations of Amazon Home and makes at most two launch attempts within eight seconds. Recent usage events are processed in memory.
+- The plugin keeps the identifier `local.tcl.wholphin` for existing rows and artwork. For direct links, enable automatic sign-in in Wholphin with a profile that requires no PIN.
+
+## Build on Windows
+
+Use a short checkout path. Install JDK 17 or 21, Android SDK platform and Build Tools 37, NDK 27.2.12479018, the MSVC C++ tools, CMake, Python 3, Git Bash, Node, pnpm 10 and stable Rust.
+
+```powershell
+rustup target add armv7-linux-androideabi wasm32-unknown-unknown
+cargo install cargo-ndk --version 4.1.2
+.\Build-TCL.ps1
+```
+
+The debug package installs alongside the release and disables automatic wake redirection. To sign your own release, set `lounge.storeFile`, `lounge.storePassword`, `lounge.keyAlias` and `lounge.keyPassword` in your user Gradle properties. Set `LOUNGE_PUBLISHER_KEY` to your private plugin signing key and run `.\Build-TCL.ps1 -Release`. Keep both signing keys private.
+
+Use `.\Deploy-TCL.ps1 -Tv TV_IP:5555` to inspect a connected TV. Add `-Install` to update an existing signed installation or `-Debug -Install` to install the debug build.
+
+## Verification
+
+The release build passed native syscall and DEX register checks. The 43 Jellyfin plugin tests and the standalone Kotlin policy tests passed. The Fire OS restart panel was opened from Lounge TCL 1.2.1-tcl.2. The sleep/wake test was performed on 1.2.1-tcl.1.
