@@ -19,7 +19,19 @@ internal const val NEARBY_DEVICES = android.Manifest.permission.BLUETOOTH_CONNEC
  * Null on a TV with no such screen, or one no other app may open.
  */
 private fun Context.findScreen(action: String): Pair<Intent, String?>? {
-    val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // Fire OS 8: explicit activities avoid the empty Android settings chooser.
+    val fire = "com.amazon.tv.settings.v2"
+    val preferred = when (action) {
+        ACTION_CONNECTED_ACCESSORIES, ACTION_PAIR_ACCESSORY ->
+            Intent("android.settings.CONTROLLERS_SETTINGS").setClassName(fire, "$fire.tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity")
+        Settings.ACTION_WIFI_SETTINGS ->
+            Intent(action).setClassName(fire, "$fire.tv.network.NetworkActivity")
+        Settings.ACTION_SETTINGS, Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS ->
+            Intent("amazon.intent.action.MAINSETTINGS").setClassName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.MainSettingsActivity")
+        else -> Intent(action)
+    }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val intent = preferred.takeIf { runCatching { packageManager.resolveActivity(it, 0)?.activityInfo?.exported == true }.getOrDefault(false) }
+        ?: Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val screen = runCatching { packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo }.getOrNull() ?: return null
     // Android's own chooser stands in when several screens answer, and it opens for anyone.
     if (screen.packageName == "android") return intent to null

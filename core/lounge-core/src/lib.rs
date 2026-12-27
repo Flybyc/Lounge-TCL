@@ -2055,7 +2055,14 @@ fn read_store(path: &Path) -> Result<Opened, StoreError> {
     let store = Store::open(path)?;
     // Damage here would read as Kids mode off, or as a plugin with nothing filled in.
     store.check(&["meta", "plugin_settings"])?;
-    let layout = store.load_layout()?;
+    let mut layout = store.load_layout()?;
+    if cfg!(target_os = "android") && layout.pinned_apps.is_empty() && layout.row_order.is_empty() && layout.dismissed_notices.insert("notice:notifications".into()) {
+        layout.pinned_apps = ["com.github.damontecres.wholphin","org.smarttube.stable","com.netflix.ninja","com.limelight","org.moonfin.androidtv","com.amazon.firebat","com.valvesoftware.steamlink"].map(String::from).to_vec();
+        layout.muted_providers.extend(["org.jellyfin.androidtv","org.moonfin.androidtv"].map(String::from));
+        layout.row_order = ["continue","apps","plugin:local.tcl.wholphin:db4c1708cbb5dd1676284a40f2950aba","plugin:local.tcl.wholphin:d565273fd114d77bdf349a2896867069","games","tvcontrols","plugin:local.tcl.wholphin:favourites"].map(String::from).to_vec();
+        layout.recent_apps = 0;
+        store.save_layout(&layout)?;
+    }
     let persisted = store.load_snapshot()?;
     let plugins = store.plugins()?;
     let habits = store.load_habits()?;

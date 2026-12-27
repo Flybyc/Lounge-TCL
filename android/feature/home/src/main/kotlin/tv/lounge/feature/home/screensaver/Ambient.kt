@@ -97,7 +97,7 @@ import tv.lounge.feature.home.sheets.WHOLE
 import tv.lounge.feature.home.title
 import tv.lounge.feature.home.tv.label
 
-internal const val SLIDE_MS = 45_000L
+internal const val SLIDE_MS = 30_000L
 private const val DRIFT_MS = 60_000L
 internal const val LATE_AFTER_MS = 30 * 60_000L
 internal const val LATE_DIM_MS = 60_000L
@@ -110,7 +110,7 @@ internal const val MIX_SCENE_MS = 4 * 60_000L
 internal const val SIDE_MINUTES = 10
 private const val LAST_PICTURE = "pictures:last"
 /** How long one picture takes to give way to the next. */
-internal const val SAVER_FADE_MS = 2_400
+internal const val SAVER_FADE_MS = 900
 /** The same where the screensaver holds still, so the TV draws few frames of it. */
 internal const val SAVER_SHORT_FADE_MS = 400
 /** How long the next picture may take to decode before it is shown anyway. */
@@ -122,25 +122,11 @@ private const val DECODE_AHEAD_MS = 5_000L
  */
 data class AmbientSlide(val art: String, val title: String, val category: String, val framed: Boolean = false)
 
-/** Plugin pictures first, then the Stage's artwork and landscape tiles, without repeats: what the home screen already knows. */
-fun ambientSlides(snapshot: HomeSnapshot): List<AmbientSlide> {
-    val out = LinkedHashMap<String, AmbientSlide>()
-    for (w in snapshot.wallpapers) out.putIfAbsent(w.artworkPath, AmbientSlide(w.artworkPath, w.title, w.subtitle ?: w.source, w.framed))
-    if (out.size >= 12) return out.values.toList()
-    for (s in snapshot.stage.spotlights) {
-        val art = s.artworkPath ?: continue
-        out.putIfAbsent(art, AmbientSlide(art, s.title, s.category))
-    }
-    for (row in snapshot.rows) {
-        if (row.kind != TileKind.LANDSCAPE && row.kind != TileKind.POSTER) continue
-        for (t in row.tiles) {
-            val art = t.artworkPath ?: continue
-            if (out.size >= 24) break
-            out.putIfAbsent(art, AmbientSlide(art, t.title, row.title))
-        }
-    }
-    return out.values.toList()
-}
+/** Only full-screen Jellyfin backdrops. Never substitute posters or Stage tiles. */
+fun ambientSlides(snapshot: HomeSnapshot): List<AmbientSlide> =
+    snapshot.wallpapers.filter { !it.framed && it.source in setOf("Wholphin TCL", "local.tcl.wholphin") }
+        .distinctBy { it.artworkPath }
+        .map { AmbientSlide(it.artworkPath, it.title, it.subtitle.orEmpty()) }
 
 /** The picture after the one at [after], round the list; the first when that one is not in it. */
 internal fun nextSlide(slides: List<AmbientSlide>, after: String?): AmbientSlide? =
@@ -294,6 +280,7 @@ internal fun AmbientScreen(core: CoreClient, room: AmbientRoom, preview: Boolean
 
     /** Puts [next] up and names it, unless it cannot be read. */
     suspend fun hang(next: AmbientSlide): Boolean {
+        if (!withContext(Dispatchers.IO) { tclBackdropFile(next.art) }) return false
         if (panelLarger) {
             // The panel's own surface decodes its pictures itself and says how each went. One it
             // has not put up within a picture's turn is given up, so none is named before it shows.
@@ -307,8 +294,8 @@ internal fun AmbientScreen(core: CoreClient, room: AmbientRoom, preview: Boolean
         } else {
             // Decoded before the crossfade starts, so the old picture never gives way to black.
             val ahead = decodeAhead(context, next.art)
-            if (ahead is coil3.request.ErrorResult) return false
-            ready[0] = ahead?.image
+            if (ahead !is coil3.request.SuccessResult) return false
+            ready[0] = ahead.image
             count++
         }
         slide = next
@@ -650,11 +637,7 @@ internal fun styleChoices(scenes: List<ShaderStyle>): List<Pair<String, ShaderSt
     scenes.forEach { add(it.id to it) }
 }
 
-/**
- * The Screensaver sheet: which screensaver the TV starts, which OK switches between Lounge's and
- * the one before through Power Setup, then the style, shown behind the sheet as it is chosen.
- * Back from the full preview lands on its row ([fromPreview]).
- */
+/** The TCL timer runs only while Lounge is in front. */
 @Composable
 fun AmbientSheet(power: PowerSetup, prefs: Prefs, core: CoreClient, onPowerSetup: () -> Unit, onPreview: () -> Unit, firstFocus: FocusRequester, fromPreview: Boolean = false) {
     val colors = LoungeTheme.colors
@@ -677,127 +660,12 @@ fun AmbientSheet(power: PowerSetup, prefs: Prefs, core: CoreClient, onPowerSetup
         val next = choices[(at + by).mod(choices.size)].first
         scope.launch { prefs.setAmbientStyle(next) }
     }
-    val status by power.status.collectAsStateWithLifecycle()
-    var name by remember { mutableStateOf(screensaverName(power, context)) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val ready = status is PowerStatus.Ready
-    val ours = name == TvScreensaver.Lounge
-    val notTaken = stringResource(R.string.ambient_not_taken)
-
-    // Not every TV has a screen for choosing a screensaver, and some that do list only their own.
-    val tvSettings = remember { Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-    val tvHasSettings = remember { runCatching { context.packageManager.resolveActivity(tvSettings, 0) != null }.getOrDefault(false) }
-    var sentToTv by remember { mutableStateOf(false) }
-    var tvDidNotTake by remember { mutableStateOf(false) }
-    val viaTv = !ours && status is PowerStatus.Unavailable && tvHasSettings && !tvDidNotTake
-
-    LaunchedEffect(Unit) { power.refresh() }
-    // How long the TV waits before any screensaver, read again on coming back from the TV's own settings.
-    var after by remember { mutableStateOf(power.screensaverMinutes()) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        name = screensaverName(power, context)
-        after = power.screensaverMinutes()
-        if (sentToTv && name != TvScreensaver.Lounge) tvDidNotTake = true
-        sentToTv = false
-    }
-
-    /**
-     * Runs a switch, then reads the TV's setting again; [block] returns what to say when it did not
-     * take. Power Setup sees it through, so the screensaver before is saved even after Back.
-     */
-    fun run(block: suspend () -> String?) {
-        if (busy) return
-        busy = true
-        error = null
-        scope.launch {
-            error = try {
-                power.finish(block)
-            } catch (e: PrivilegedException) {
-                e.message
-            }
-            name = screensaverName(power, context)
-            busy = false
-        }
-    }
-
-    fun switch() {
-        when {
-            ours && ready -> run {
-                // Lounge's own is never the one before, whatever was saved.
-                val before = prefs.previousScreensaver.first()?.takeUnless { it.contains(context.packageName) }
-                val r = power.run(power.restoreScreensaver(before, prefs.previousScreensaverEnabled.first()))
-                if (r.ok && screensaverName(power, context) != TvScreensaver.Lounge) null else notTaken
-            }
-            ready -> run {
-                val previous = power.currentScreensaver
-                val r = power.run(power.useAmbient)
-                // The one before is kept only once the switch has happened, so a failed one cannot lose
-                // it, and never when it is Lounge's own with the screensaver turned off.
-                val took = screensaverName(power, context) == TvScreensaver.Lounge
-                if (took && previous?.contains(context.packageName) != true) {
-                    prefs.setPreviousScreensaver(previous)
-                    prefs.setPreviousScreensaverEnabled(PowerSetup.previousScreensaverEnabled(r.output))
-                }
-                if (r.ok && took) null else notTaken
-            }
-            viaTv -> runCatching {
-                context.startActivity(tvSettings)
-                sentToTv = true
-            }.onFailure { tvDidNotTake = true }
-            else -> onPowerSetup()
-        }
-    }
-
-    SheetHeading(
-        stringResource(DesignR.string.common_screensaver),
-        stringResource(if (ours) R.string.ambient_subtitle_ours else R.string.ambient_subtitle_other),
-    )
+    SheetHeading(stringResource(DesignR.string.common_screensaver), "Dans Lounge après 2 minutes sans interaction")
     Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-        SheetRow(
-            icon = LoungeIcons.Frame,
-            title = stringResource(DesignR.string.common_screensaver),
-            subtitle = stringResource(
-                when {
-                    busy -> R.string.ambient_switching
-                    ours && ready -> R.string.ambient_ok_puts_back
-                    ours -> R.string.ambient_power_puts_back
-                    ready -> R.string.ambient_ok_makes_lounge
-                    viaTv -> R.string.ambient_ok_opens_tv_settings
-                    tvDidNotTake -> R.string.ambient_tv_did_not_take
-                    status is PowerStatus.Unavailable -> R.string.ambient_tv_cannot_choose
-                    else -> R.string.ambient_ok_opens_power_setup
-                },
-            ),
-            subtitleLines = WHOLE,
-            value = name.words(),
-            accent = if (ours) colors.signal else colors.dust,
-            onClick = { if (!busy) switch() },
-            focusRequester = firstFocus.takeUnless { fromPreview },
-        )
-        // The wait is the TV's own setting, which only Power Setup may change.
-        fun stepAfter(by: Int) {
-            if (!ready) return onPowerSetup()
-            val next = power.screensaverAfter(PowerSetup.nextWait(after, forward = by > 0)) ?: return
-            sounds?.tick()
-            run {
-                val r = power.run(next)
-                after = power.screensaverMinutes()
-                if (r.ok) null else notTaken
-            }
-        }
-        SheetRow(
-            icon = SettingsGlyphs.Clock,
-            title = stringResource(R.string.ambient_after_title),
-            subtitle = stringResource(if (ready) R.string.ambient_after_subtitle else R.string.ambient_after_needs_power),
-            subtitleLines = WHOLE,
-            value = after?.let { pluralStringResource(R.plurals.ambient_after_minutes, it, it) },
-            onClick = { if (!busy) stepAfter(1) },
-            onCycle = if (ready) { by -> if (!busy) stepAfter(by) } else null,
-        )
         val scene = choices[at].second
         SheetRow(
             icon = SettingsGlyphs.Scene,
+            focusRequester = firstFocus.takeUnless { fromPreview },
             title = stringResource(R.string.ambient_style_title),
             value = when {
                 scene != null -> scene.nameIn(resources)
@@ -822,10 +690,11 @@ fun AmbientSheet(power: PowerSetup, prefs: Prefs, core: CoreClient, onPowerSetup
             onClick = onPreview,
             focusRequester = firstFocus.takeIf { fromPreview },
         )
-        if (error != null) Text(error!!, style = LoungeTheme.typography.caption, color = colors.ember)
     }
-    SheetFootnote(
-        stringResource(R.string.ambient_footnote_pictures),
-        stringResource(R.string.ambient_footnote_when),
-    )
 }
+
+private fun tclBackdropFile(path: String): Boolean = runCatching {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, bounds)
+    tv.lounge.feature.home.TclPolicy.backdrop(bounds.outWidth, bounds.outHeight)
+}.getOrDefault(false)

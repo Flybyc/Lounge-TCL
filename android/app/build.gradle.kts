@@ -14,12 +14,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "tv.lounge.launcher"
+        applicationId = "tv.lounge.launcher.tcl"
         minSdk = 28
         targetSdk = 37
-        versionCode = 39
-        versionName = "1.2.1"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        versionCode = 40
+        versionName = "1.2.1-tcl.2"
+        ndk { abiFilters += listOf("armeabi-v7a") }
     }
 
     signingConfigs {
@@ -122,7 +122,7 @@ dependencies {
 listOf("debug", "release", "profile").forEach { variant ->
     val check = tasks.register<Exec>("check${variant.replaceFirstChar { it.uppercase() }}DexRegisters") {
         val apk = layout.buildDirectory.file("outputs/apk/$variant/app-$variant.apk")
-        commandLine("python3", rootProject.file("../tools/dex_registers.py").path, apk.get().asFile.path)
+        commandLine(if (File.separatorChar == '\\') "python" else "python3", rootProject.file("../tools/dex_registers.py").path, apk.get().asFile.path)
     }
     tasks.matching { it.name == "assemble${variant.replaceFirstChar { it.uppercase() }}" }.configureEach { finalizedBy(check) }
 }
@@ -130,6 +130,6 @@ listOf("debug", "release", "profile").forEach { variant ->
 // Fails a release whose core library makes a system call that an older Android would end the app for.
 val checkNativeSyscalls = tasks.register<Exec>("checkReleaseNativeSyscalls") {
     val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
-    commandLine("python3", rootProject.file("../tools/native_syscalls.py").path, apk.get().asFile.path)
+    commandLine(if (File.separatorChar == '\\') "python" else "python3", rootProject.file("../tools/native_syscalls.py").path, apk.get().asFile.path)
 }
 tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(checkNativeSyscalls) }

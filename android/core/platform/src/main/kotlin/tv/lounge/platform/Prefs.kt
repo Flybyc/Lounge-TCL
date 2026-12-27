@@ -53,13 +53,9 @@ private fun Context.updatedInPlace(): Boolean =
 /** Whether notifications show. Until it is chosen they show only on a TV still in setup, which is about to be asked. */
 internal fun notificationsShown(chosen: Boolean?, setupDone: Boolean): Boolean = chosen ?: !setupDone
 
-/**
- * What to store for a TV that finished setup with nothing chosen: off where notification
- * access was already given, on where it is still to be asked for. Null where there is nothing
- * to settle.
- */
+/** TCL keeps notifications off until the user chooses them. */
 internal fun settledNotifications(chosen: Boolean?, setupDone: Boolean, accessGiven: Boolean): Boolean? =
-    if (chosen == null && setupDone) !accessGiven else null
+    if (chosen == null && setupDone) false else null
 
 /** UI-only preferences. Durable data lives in the core. */
 class Prefs internal constructor(
@@ -173,7 +169,7 @@ class Prefs internal constructor(
 
     /** Every UI preference at once, so the screen recomposes once per change rather than once per key. */
     data class UiPrefs(
-        val theme: Theme = Theme.Dusk,
+        val theme: Theme = Theme.Graphite,
         /** Whether Lounge's sounds play, or null for the same as the TV's own system sounds. */
         val sounds: Boolean? = true,
         val soundsVolume: SoundVolume = SoundVolume.Full,
@@ -184,7 +180,7 @@ class Prefs internal constructor(
         val liteKeeps: Set<LiteKeep> = emptySet(),
         val reducedMotion: Boolean? = null,
         val showMobileApps: Boolean = false,
-        val onboardingDone: Boolean = false,
+        val onboardingDone: Boolean = true,
         /** The setup step reached, so setup left unfinished comes back where it was. */
         val onboardingStep: Int = 0,
         val companionEnabled: Boolean = false,
@@ -193,7 +189,7 @@ class Prefs internal constructor(
         /** How the All apps screen is sorted: "az", "opened" or "installed". */
         val allAppsSort: String = SORT_AZ,
         /** Whether apps' notifications are read and shown in the top bar. */
-        val notifications: Boolean = true,
+        val notifications: Boolean = false,
         /** The tag of the language chosen over the TV's own, or null to follow the TV. */
         val language: String? = null,
         /** How many more times the home says that holding OK on a tile opens its options. */
@@ -251,7 +247,7 @@ class Prefs internal constructor(
 
     private fun uiPrefs(p: Preferences, tv: Preferences): UiPrefs =
         UiPrefs(
-            theme = runCatching { Theme.valueOf(p[THEME] ?: Theme.Dusk.name) }.getOrDefault(Theme.Dusk),
+            theme = runCatching { Theme.valueOf(p[THEME] ?: Theme.Graphite.name) }.getOrDefault(Theme.Graphite),
             sounds = soundsIn(p),
             soundsVolume = named(p[SOUNDS_VOLUME], SoundVolume.Full),
             soundsOff = Sound.entries.filterTo(HashSet()) { p[it.pref] == false },
@@ -259,12 +255,12 @@ class Prefs internal constructor(
             liteKeeps = LiteKeep.entries.filterTo(HashSet()) { p[it.pref] == true },
             reducedMotion = p[REDUCED_MOTION],
             showMobileApps = p[SHOW_MOBILE_APPS] ?: false,
-            onboardingDone = tv[ONBOARDING_DONE] ?: false,
+            onboardingDone = tv[ONBOARDING_DONE] ?: true,
             onboardingStep = tv[ONBOARDING_STEP] ?: 0,
             companionEnabled = tv[COMPANION_ENABLED] ?: false,
             backdrop = p[BACKDROP] ?: STILL_BACKDROP,
             allAppsSort = p[ALL_APPS_SORT] ?: SORT_AZ,
-            notifications = notificationsShown(p[NOTIFICATIONS], tv[ONBOARDING_DONE] ?: false),
+            notifications = notificationsShown(p[NOTIFICATIONS], tv[ONBOARDING_DONE] ?: true),
             language = p[LANGUAGE],
             holdHintsLeft = p[HOLD_HINTS_LEFT] ?: HOLD_HINTS,
             holdHints = p[HOLD_HINTS_ON] ?: true,
@@ -292,11 +288,11 @@ class Prefs internal constructor(
         )
 
     val theme: Flow<Theme> = data.map { p ->
-        runCatching { Theme.valueOf(p[THEME] ?: Theme.Dusk.name) }.getOrDefault(Theme.Dusk)
+        runCatching { Theme.valueOf(p[THEME] ?: Theme.Graphite.name) }.getOrDefault(Theme.Graphite)
     }
     val sounds: Flow<Boolean?> = data.map { soundsIn(it) }
     val liteMode: Flow<Boolean?> = data.map { it[LITE_MODE] }
-    val onboardingDone: Flow<Boolean> = tvData.map { it[ONBOARDING_DONE] ?: false }
+    val onboardingDone: Flow<Boolean> = tvData.map { it[ONBOARDING_DONE] ?: true }
     val reducedMotionOverride: Flow<Boolean?> = data.map { it[REDUCED_MOTION] }
     val showMobileApps: Flow<Boolean> = data.map { it[SHOW_MOBILE_APPS] ?: false }
 
@@ -312,7 +308,7 @@ class Prefs internal constructor(
     )
 
     val notifications: Flow<NotificationPrefs> = combine(data, tvData) { p, tv ->
-        NotificationPrefs(notificationsShown(p[NOTIFICATIONS], tv[ONBOARDING_DONE] ?: false), p[NOTIFICATIONS_HIDDEN] ?: emptySet(), tv[NOTIFICATIONS_SEEN_AT] ?: 0L)
+        NotificationPrefs(notificationsShown(p[NOTIFICATIONS], tv[ONBOARDING_DONE] ?: true), p[NOTIFICATIONS_HIDDEN] ?: emptySet(), tv[NOTIFICATIONS_SEEN_AT] ?: 0L)
     }
     suspend fun setNotifications(on: Boolean) { choose { it[NOTIFICATIONS] = on } }
 
@@ -323,7 +319,7 @@ class Prefs internal constructor(
      */
     suspend fun settleNotifications(accessGiven: Boolean): Boolean {
         var toTell = false
-        val setupDone = tvData.first()[ONBOARDING_DONE] ?: false
+        val setupDone = tvData.first()[ONBOARDING_DONE] ?: true
         try {
             store.edit { p ->
                 val settled = settledNotifications(p[NOTIFICATIONS], setupDone, accessGiven) ?: return@edit
@@ -341,7 +337,7 @@ class Prefs internal constructor(
     /** Marks setup finished. Its steps name what notification access covers, so notifications are on from here unless already chosen. */
     suspend fun finishSetup() {
         // Setup is marked last, so the power going between the two only brings its last step back.
-        val chosen = note { p -> if (p[NOTIFICATIONS] == null) p[NOTIFICATIONS] = true }
+        val chosen = note { p -> if (p[NOTIFICATIONS] == null) p[NOTIFICATIONS] = false }
         val done = note(tvStore) { it[ONBOARDING_DONE] = true }
         if (!chosen || !done) _unsaved.tryEmit(Unit)
     }
@@ -701,9 +697,9 @@ class Prefs internal constructor(
      */
     suspend fun exported(): Map<String, String> {
         val p = data.first()
-        val setupDone = tvData.first()[ONBOARDING_DONE] ?: false
+        val setupDone = tvData.first()[ONBOARDING_DONE] ?: true
         return mapOf(
-            THEME.name to runCatching { Theme.valueOf(p[THEME] ?: Theme.Dusk.name) }.getOrDefault(Theme.Dusk).name,
+            THEME.name to runCatching { Theme.valueOf(p[THEME] ?: Theme.Graphite.name) }.getOrDefault(Theme.Graphite).name,
             SOUNDS.name to (soundsIn(p)?.toString() ?: AUTOMATIC),
             SOUNDS_VOLUME.name to named(p[SOUNDS_VOLUME], SoundVolume.Full).name,
             LITE_MODE.name to (p[LITE_MODE]?.toString() ?: AUTOMATIC),

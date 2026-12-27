@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        idleHandler.removeCallbacksAndMessages(null)
         if (isCurrent()) {
             leaveAlerts()
             platform.inFront = { false }
@@ -209,7 +210,10 @@ class MainActivity : ComponentActivity() {
                         tv.lounge.feature.home.LocalHolidayMarks provides uiPrefs.holidayMarks,
                         tv.lounge.feature.home.settings.LocalHoldWatch provides app.holds,
                     ) {
-                        HomeScreen(core = core, platform = platform, prefs = prefs, uiPrefs = uiPrefs, power = power, updates = updates, notifications = NotificationFeed)
+                        Box(Modifier.fillMaxSize()) {
+                            HomeScreen(core = core, platform = platform, prefs = prefs, uiPrefs = uiPrefs, power = power, updates = updates, notifications = NotificationFeed)
+                            if (idleVisible.value) tv.lounge.feature.home.screensaver.Screensaver(core, prefs)
+                        }
                     }
                 }
             }
@@ -349,14 +353,48 @@ class MainActivity : ComponentActivity() {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) resumeHome()
     }
 
+    private val idleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val idleVisible = mutableStateOf(false)
+    private var inFront = false
+    private val swallowed = mutableSetOf<Int>()
+    private val releaseScreen = Runnable {
+        if (idleVisible.value) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    private val startIdle = Runnable {
+        if (inFront && hasWindowFocus() && ::core.isInitialized) {
+            idleVisible.value = true
+            idleHandler.postDelayed(releaseScreen, 28 * 60_000L)
+        }
+    }
+
+    private fun resetIdle() {
+        idleHandler.removeCallbacks(startIdle)
+        idleHandler.removeCallbacks(releaseScreen)
+        idleVisible.value = false
+        if (inFront && hasWindowFocus() && ::core.isInitialized) {
+            val keep = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if ((window.attributes.flags and keep) == 0) window.addFlags(keep)
+            idleHandler.postDelayed(startIdle, 120_000L)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        resetIdle()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        resetIdle()
         if (hasFocus) power.noteWindowFocused()
     }
 
     /** Home pressed while Lounge is in front, or on the way back to it: close what is open and show the Stage. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        resetIdle()
         setIntent(intent)
         when (intent.action) {
             Intent.ACTION_MAIN -> if (!intent.getBooleanExtra(UpdateManager.EXTRA_AFTER_UPDATE, false)) platform.goHome()
@@ -552,11 +590,24 @@ class MainActivity : ComponentActivity() {
         }
         // In the sleep timer's last minute any key asks for more time and does nothing else.
         if ((application as? LoungeApplication)?.lastMinute?.onKey(event) == true) return true
+        val wake = idleVisible.value
+        resetIdle()
+        val key = event.keyCode
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) swallowed.remove(key)
+        if (wake && !android.view.KeyEvent.isModifierKey(key) && key !in listOf(
+                android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
+                android.view.KeyEvent.KEYCODE_VOLUME_MUTE, android.view.KeyEvent.KEYCODE_POWER,
+            )) swallowed.add(key)
+        if (key in swallowed) {
+            if (event.action != android.view.KeyEvent.ACTION_DOWN) swallowed.remove(key)
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
     override fun onResume() {
         super.onResume()
+        inFront = true
         // Neither the recovery screen nor the wait for the core counts as the home being in front,
         // so a quiet update can still install. An install the recovery screen sent off to
         // Android's list of apps allowed to install carries on from here.
@@ -564,6 +615,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        inFront = false
+        swallowed.clear()
+        resetIdle()
         super.onPause()
         liteOffer?.away()
     }
@@ -571,6 +625,7 @@ class MainActivity : ComponentActivity() {
     private fun resumeHome() {
         (application as LoungeApplication).lastMinute.again()
         liteOffer?.front(window)
+        resetIdle()
         core.setScreenState(true)
         updates.noteForeground(true)
         core.setUtcOffsetMinutes(TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000)

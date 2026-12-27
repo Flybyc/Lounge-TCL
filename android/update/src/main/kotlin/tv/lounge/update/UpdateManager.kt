@@ -144,7 +144,7 @@ class UpdateManager(
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle(0L))
-    private val _mode = MutableStateFlow(UpdateMode.Install)
+    private val _mode = MutableStateFlow(UpdateMode.Off)
     /** When the mode was last chosen, since the TV started. */
     @Volatile private var modeChosenAt = Long.MIN_VALUE / 2
     private val _confirmRequests = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
@@ -214,7 +214,7 @@ class UpdateManager(
 
     /** The mode chosen. A TV that has chosen none may hold an on or off for the check instead. */
     private fun savedMode(): UpdateMode =
-        UpdateMode.entries.firstOrNull { it.name == prefs.getString(KEY_MODE, null) } ?: if (prefs.getBoolean(KEY_AUTO, true)) UpdateMode.Install else UpdateMode.Off
+        UpdateMode.entries.firstOrNull { it.name == prefs.getString(KEY_MODE, null) } ?: if (prefs.getBoolean(KEY_AUTO, false)) UpdateMode.Install else UpdateMode.Off
 
     /** What follows a failure with [release], after it has been counted. A look has none. */
     private fun whatNext(release: Release?): Next {

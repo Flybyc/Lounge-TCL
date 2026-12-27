@@ -64,7 +64,7 @@ import tv.lounge.feature.home.plugins.PluginSheetContent
 import tv.lounge.feature.home.plugins.PluginsSheet
 import tv.lounge.feature.home.screensaver.AmbientSheet
 import tv.lounge.feature.home.screensaver.ShaderStyles
-import tv.lounge.feature.home.screensaver.screensaverName
+import tv.lounge.feature.home.screensaver.TvScreensaver
 import tv.lounge.feature.home.settings.Access
 import tv.lounge.feature.home.settings.HOME_NOT_TAKEN
 import tv.lounge.feature.home.settings.HomeRoleSheet
@@ -226,7 +226,7 @@ internal fun SheetContent(
                     onDonate = { open(Overlay.Donate) },
                     language = uiPrefs.language,
                     onLanguage = { open(Overlay.Language) },
-                    screensaver = { screensaverName(power, context) },
+                    screensaver = { TvScreensaver.Lounge },
                     onUpdates = { open(Overlay.Updates) },
                     updateStatus = updateStatusWord(updateState, updateMode),
                     firstFocus = first,

@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.tcl.accessories" android:versionCode="3" android:versionName="2.1">
+<uses-sdk android:minSdkVersion="28" android:targetSdkVersion="30"/>
+<application android:label="Paramètres TCL" android:icon="@android:drawable/ic_menu_preferences" android:allowBackup="false">
+<activity android:name=".Bridge" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.NoActionBar">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+<intent-filter android:priority="10"><category android:name="android.intent.category.DEFAULT"/>
+<action android:name="com.android.tv.settings.ACCESSORIES_CONNECTED_DEVICES"/>
+<action android:name="android.settings.BLUETOOTH_SETTINGS"/>
+<action android:name="android.settings.NETWORK_SETTINGS"/>
+<action android:name="android.settings.LOCALE_SETTINGS"/>
+<action android:name="android.settings.SOUND_SETTINGS"/>
+<action android:name="android.settings.DISPLAY_SETTINGS"/>
+<action android:name="android.settings.SETTINGS"/>
+<action android:name="android.settings.ACCESSIBILITY_SETTINGS"/>
+</intent-filter></activity></application></manifest>

@@ -31,7 +31,10 @@
     <!-- The TV provider library asks to write the guide; Lounge only reads it. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" tools:node="remove" />
 
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <queries>
+        <package android:name="com.amazon.tv.launcher" />
+        <package android:name="com.amazon.tv.settings.v2" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
@@ -93,16 +96,6 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc|grammaticalGender"
             android:theme="@style/Theme.Lounge" />
 
-        <service
-            android:name=".AmbientDreamService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_DREAM_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.dreams.DreamService" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </service>
         <!-- Sees the remote's keys once the person turns it on under Accessibility, for buttons given a new job. -->
         <service
             android:name=".RemoteButtonService"
@@ -117,6 +110,9 @@
                 android:resource="@xml/remote_button_service" />
         </service>
         <!-- Ends Kids mode when the code is lost. Only the shell holds this permission. -->
+        <receiver android:name=".TclBoot" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
         <receiver
             android:name=".KidsReceiver"
             android:exported="true"

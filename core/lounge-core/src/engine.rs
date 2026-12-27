@@ -406,7 +406,7 @@ pub(crate) fn build_with(state: &State, config: &CoreConfig, utc_offset_minutes:
         let at = rows.iter().position(|r| r.id == "continue" || r.id == NOTICE_TV_LISTINGS).map_or(0, |i| i + 1);
         rows.insert(at, Row { id: NOTICE_PLUGINS.to_string(), title: t!("Plugins for your apps"), kind: TileKind::Compact, size: RowSize::L, badge: None, tiles: suggested, note: None });
     }
-    if !state.permissions.notifications && !graph.layout.dismissed_notices.contains(NOTICE_NOTIFICATIONS) {
+    if !cfg!(target_os = "android") && !state.permissions.notifications && !graph.layout.dismissed_notices.contains(NOTICE_NOTIFICATIONS) {
         // Under the apps, so it is seen without standing over what the home is for.
         let at = rows.iter().rposition(|r| r.id == "apps" || r.id.starts_with("group:")).map_or(rows.len(), |i| i + 1);
         rows.insert(

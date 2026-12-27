@@ -19,9 +19,9 @@ class NotificationsDefaultTest {
     }
 
     @Test
-    fun anOlderInstallIsOffWhereAccessWasAlreadyGivenAndOnWhereItIsStillToBeAskedFor() {
+    fun tclKeepsNotificationsOffUntilChosen() {
         assertEquals(false, settledNotifications(chosen = null, setupDone = true, accessGiven = true))
-        assertEquals(true, settledNotifications(chosen = null, setupDone = true, accessGiven = false))
+        assertEquals(false, settledNotifications(chosen = null, setupDone = true, accessGiven = false))
         // Nothing is settled twice, nor for a TV still in setup.
         assertNull(settledNotifications(chosen = false, setupDone = true, accessGiven = true))
         assertNull(settledNotifications(chosen = true, setupDone = true, accessGiven = true))

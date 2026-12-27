@@ -50,8 +50,12 @@ class AmbientPicturesTest {
 
     private fun wallpaper(title: String, there: Boolean): Wallpaper {
         val file = File(cache, "$title.png")
-        if (there) file.writeText(title)
-        return Wallpaper(file.path, title, null, "Pictures", false)
+        if (there) file.outputStream().use { out ->
+            val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bmp.recycle()
+        }
+        return Wallpaper(file.path, title, null, "Wholphin TCL", false)
     }
 
     private fun named(title: String) = rule.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty()

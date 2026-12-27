@@ -29,7 +29,7 @@ impl App {
 
     /// The app the settings name, or the first one that is on the TV when they leave it to Lounge.
     fn chosen() -> App {
-        App::of(host::setting("open_with").as_deref(), host::installed_apps().as_deref())
+        App::of(host::setting("open_with").as_deref().or(Some("wholphin")), host::installed_apps().as_deref())
     }
 
     /// The named app while it is on the TV or the TV does not say what it has, else the first
@@ -38,7 +38,11 @@ impl App {
         let named = setting.map(str::trim).and_then(|key| App::ALL.into_iter().find(|app| app.name().eq_ignore_ascii_case(key)));
         let Some(installed) = installed else { return named.unwrap_or_default() };
         let here = |app: &App| installed.iter().any(|a| a == app.package());
-        named.filter(here).or_else(|| App::ALL.into_iter().find(here)).or(named).unwrap_or_default()
+        named.filter(here)
+            .or_else(|| here(&App::Wholphin).then_some(App::Wholphin))
+            .or_else(|| App::ALL.into_iter().find(here))
+            .or(named)
+            .unwrap_or_default()
     }
 
     /// The app's name, which is also what the setting keeps in lower case.
@@ -74,12 +78,12 @@ impl sdk::Plugin for Jellyfin {
 
     fn manifest() -> Manifest {
         Manifest {
-            id: "tv.lounge.jellyfin".into(),
-            name: "Jellyfin".into(),
+            id: "local.tcl.wholphin".into(),
+            name: "Wholphin TCL".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             description: t!("Continue watching, recently added and favourites from your Jellyfin server."),
-            publisher_name: "Lounge".into(),
-            kinds: vec![Kind::Content, Kind::Search],
+            publisher_name: "TCL local".into(),
+            kinds: vec![Kind::Content, Kind::Search, Kind::Wallpaper],
             fetch_hosts: vec!["$server".into()],
             refresh_minutes: 30,
             refresh_seconds: 0,
@@ -107,7 +111,7 @@ impl sdk::Plugin for Jellyfin {
                     options: std::iter::once(SettingOption::new("auto", t!("The app on this TV")))
                         .chain(App::ALL.into_iter().map(|app| SettingOption::new(app.name().to_ascii_lowercase(), app.name())))
                         .collect(),
-                    default: Some("auto".into()),
+                    default: Some("wholphin".into()),
                     // Translators: Wholphin is an app, and "Sign in automatically" is a setting in it; use the name the app itself shows in your language.
                     help: Some(t!("The app titles open in. It must be signed in to this server. Wholphin needs \"Sign in automatically\" on and a profile without a PIN.")),
                     ..Default::default()
@@ -191,6 +195,7 @@ impl sdk::Plugin for Jellyfin {
         for (i, it) in favourites.iter().enumerate() {
             items.push(session.favourite_item(it, count - i as i32));
         }
+        items.extend(session.gallery());
         sdk::dedup_ids(&mut items);
         sdk::info!("{} items from {}", items.len(), sdk::redact_url(&session.server));
         Ok(items)
@@ -441,6 +446,40 @@ impl Session {
             Ok(shows) => ShowYears(shows.items.into_iter().filter_map(|s| Some((s.id, i32::try_from(s.year?).ok()?))).collect()),
             Err(_) => ShowYears::default(),
         }
+    }
+
+    fn gallery(&self) -> Vec<Item> {
+        let mut slides = Vec::new();
+        for kind in ["Movie", "Series"] {
+            let key = format!("gallery_{kind}");
+            let start = host::kv_get_string(&key).and_then(|s| s.parse::<usize>().ok()).unwrap_or(0);
+            let path = format!("/Users/{}/Items?Recursive=true&IncludeItemTypes={kind}&SortBy=SortName&SortOrder=Ascending&StartIndex={start}&Limit=24&EnableTotalRecordCount=true&EnableUserData=false&ImageTypes=Backdrop&EnableImageTypes=Backdrop", self.user_id);
+            let Ok(page) = self.get_json::<ItemsResponse>(&path) else { continue };
+            let end = start.saturating_add(page.items.len());
+            let next = if end > start && page.total.is_some_and(|total| (end as i64) < total) { end } else { 0 };
+            host::kv_set(&key, next.to_string().as_bytes());
+            for it in page.items {
+                if it.id.is_empty() || it.kind != kind { continue; }
+                let Some(tag) = it.backdrop_tags.first() else { continue };
+                let url = format!("{}/Items/{}/Images/Backdrop/0?tag={}&maxWidth=1920&quality=100&format=jpg", self.server, it.id, sdk::url_encode_plus(tag));
+                slides.push(Item {
+                    id: format!("gallery-{}", it.id),
+                    kind: ItemKind::Wallpaper,
+                    title: it.name,
+                    subtitle: it.year.map(|y| y.to_string()),
+                    thumbnail: Some(url),
+                    framed: false,
+                    ..Default::default()
+                });
+            }
+        }
+        let mut seed = host::random().map(|b| u32::from_le_bytes(b[..4].try_into().unwrap())).unwrap_or(host::now_ms() as u32);
+        for i in (1..slides.len()).rev() {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            slides.swap(i, (seed >> 8) as usize % (i + 1));
+        }
+        for (i, slide) in slides.iter_mut().enumerate() { slide.weight = 100 - i as i32; }
+        slides
     }
 
     fn resume_item(&self, it: &MediaItem) -> Item {

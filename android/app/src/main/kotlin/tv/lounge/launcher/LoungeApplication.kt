@@ -51,8 +51,8 @@ class LoungeApplication : Application(), SingletonImageLoader.Factory, tv.lounge
 
     /** The colours of the theme chosen now, for what is drawn outside the screens. */
     private fun themeColors(): tv.lounge.design.LoungeColors {
-        val chosen = (theme ?: startPrefs?.theme ?: Prefs.Theme.Dusk).name
-        return runCatching { LoungeThemeVariant.valueOf(chosen) }.getOrDefault(LoungeThemeVariant.Dusk).colors()
+        val chosen = (theme ?: startPrefs?.theme ?: Prefs.Theme.Graphite).name
+        return runCatching { LoungeThemeVariant.valueOf(chosen) }.getOrDefault(LoungeThemeVariant.Graphite).colors()
     }
 
     /** Pop-ups from the home, in the theme chosen now. */
@@ -72,6 +72,7 @@ class LoungeApplication : Application(), SingletonImageLoader.Factory, tv.lounge
     val tier: DeviceTier by lazy { DeviceTierDetector.detect(this) }
     /** The visuals as the preferences last chose them, null until they are read. What the pictures do follows them. */
     @Volatile private var visuals: LoungeVisuals? = null
+    internal val tclWake by lazy { TclWake(this, appScope) }
     private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     /** This build as Android installed it, or null if it would not say. */
     private val installed by lazy { runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull() }
@@ -289,12 +290,14 @@ class LoungeApplication : Application(), SingletonImageLoader.Factory, tv.lounge
                         android.content.Intent.ACTION_DREAMING_STARTED -> saver.tvs(true)
                         android.content.Intent.ACTION_DREAMING_STOPPED -> saver.tvs(false)
                         android.content.Intent.ACTION_SCREEN_OFF -> {
+                            tclWake.stop()
                             saver.screenOff()
                             tellDevice(awake = false)
                             updates.noteScreenOff()
                         }
                         android.content.Intent.ACTION_SCREEN_ON -> {
                             tellDevice(power.isInteractive)
+                            tclWake.start()
                             updates.noteScreenOn()
                             // An update may have run while the TV slept, so what Lounge holds is checked once it has woken.
                             appScope.launch { holds.checkWhenSettled() }
@@ -518,7 +521,7 @@ class LoungeApplication : Application(), SingletonImageLoader.Factory, tv.lounge
 
     /** Fades a picture in as it arrives, unless [fadeIn] says it shows at once. Asked at each picture, so a change applies to the next. */
     private class PictureFade(private val fadeIn: () -> Boolean) : Transition.Factory {
-        private val fade = CrossfadeTransition.Factory(180)
+        private val fade = CrossfadeTransition.Factory(110)
 
         override fun create(target: TransitionTarget, result: ImageResult): Transition =
             if (fadeIn()) fade.create(target, result) else Transition.Factory.NONE.create(target, result)

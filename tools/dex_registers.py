@@ -19,7 +19,7 @@ NEAR = 240
 
 def dexdump():
     sdk = os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Android/Sdk")
-    tools = sorted(glob.glob(os.path.join(sdk, "build-tools", "*", "dexdump")))
+    tools = sorted(glob.glob(os.path.join(sdk, "build-tools", "*", "dexdump.exe" if os.name == "nt" else "dexdump")))
     return tools[-1] if tools else None
 
 

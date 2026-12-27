@@ -23,7 +23,8 @@ val rustRoot = rootProject.layout.projectDirectory.dir("../core")
 val rustProfile = providers.gradleProperty("lounge.rust.profile").getOrElse("release")
 val rustAbis = providers.gradleProperty("lounge.rust.abis").getOrElse("arm64-v8a").split(",").map { it.trim() }
 val cargoHome = System.getenv("CARGO_HOME") ?: "${System.getProperty("user.home")}/.cargo"
-val cargoBin = "$cargoHome/bin/cargo"
+val windowsHost = File.separatorChar == '\\'
+val cargoBin = "$cargoHome/bin/" + if (windowsHost) "cargo.exe" else "cargo"
 val ndkDir = providers.gradleProperty("lounge.ndk.dir").orNull
     ?: (System.getenv("ANDROID_NDK_HOME") ?: "${System.getProperty("user.home")}/Android/Sdk/ndk/27.2.12479018")
 
@@ -162,7 +163,7 @@ val cargoBuildHost = tasks.register<CargoHostBuild>("cargoBuildHost") {
     sources.from(rustSources)
     cargo.set(cargoBin)
     workspace.set(rustRoot.asFile.absolutePath)
-    library.set(rustRoot.file("target/bindgen/liblounge_core.so"))
+    library.set(rustRoot.file("target/bindgen/" + System.mapLibraryName("lounge_core")))
 }
 
 val generateUniffiBindings = tasks.register<UniffiBindgen>("generateUniffiBindings") {

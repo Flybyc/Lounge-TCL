@@ -43,7 +43,7 @@ def objdump():
     sdk = os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Android/Sdk")
     roots += sorted(glob.glob(os.path.join(sdk, "ndk", "*")), reverse=True)
     for root in filter(None, roots):
-        tools = glob.glob(os.path.join(root, "toolchains", "llvm", "prebuilt", "*", "bin", "llvm-objdump"))
+        tools = glob.glob(os.path.join(root, "toolchains", "llvm", "prebuilt", "*", "bin", "llvm-objdump.exe" if os.name == "nt" else "llvm-objdump"))
         if tools:
             return tools[0]
     return None

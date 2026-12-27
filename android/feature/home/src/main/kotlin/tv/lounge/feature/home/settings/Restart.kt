@@ -36,7 +36,7 @@ internal val LocalRestarts = compositionLocalOf { Restarts(null) {} }
 /** How long the TV has to go down. Lounge goes with it, so being here after this means it did not restart. */
 private const val RESTART_WAIT_MS = 30_000L
 
-/** The row in Settings, This TV that restarts the TV, which only Power Setup can do. [focusRequester] is for the way back from Power Setup. */
+/** Fire OS exposes its restart confirmation through the device panel. */
 @Composable
 internal fun RestartTvRow(focusRequester: FocusRequester? = null) {
     val restarts = LocalRestarts.current
@@ -47,6 +47,25 @@ internal fun RestartTvRow(focusRequester: FocusRequester? = null) {
     var sending by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val connected = status is PowerStatus.Ready
+    if (!connected && android.os.Build.MODEL == "AFTDEC012E") {
+        val context = LocalContext.current
+        SheetRow(
+            icon = LoungeIcons.Power,
+            title = stringResource(R.string.restart_tv_title),
+            subtitle = failure ?: "Dans « Appareil et logiciel », choisissez « Redémarrer ».",
+            subtitleLines = WHOLE,
+            focusRequester = focusRequester,
+            onClick = {
+                val pkg = "com.amazon.tv.settings.v2"
+                val panel = Intent().setClassName(pkg, "$pkg.tv.device.DeviceActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(panel) }.onFailure {
+                    failure = "Ouvrez les paramètres Fire TV, puis « Appareil et logiciel »."
+                }
+            },
+        )
+        return
+    }
     RestartTvRow(connected, sending, failure, focusRequester) {
         if (!connected) return@RestartTvRow restarts.onPowerSetup()
         sending = true

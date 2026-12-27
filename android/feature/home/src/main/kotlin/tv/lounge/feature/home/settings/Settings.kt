@@ -171,7 +171,7 @@ internal fun QuickSettingsSheet(
     val scope = rememberCoroutineScope()
     // Back from one of its pages puts focus on the row that opened it.
     val pages = SettingsSection.entries.map { Overlay.SettingsPage(it) } + listOf(
-        Overlay.Rows, Overlay.AppGroups(), Overlay.Channels, Overlay.StartWith, Overlay.Plugins, Overlay.NotificationSettings, Overlay.Companion, Overlay.Ambient, Overlay.Lite, Overlay.Sounds,
+        Overlay.Rows, Overlay.AppGroups(), Overlay.Channels, Overlay.StartWith, Overlay.Plugins, Overlay.Companion, Overlay.Ambient, Overlay.Lite, Overlay.Sounds,
         Overlay.Language, Overlay.HomeRole, Overlay.PowerSetup, Overlay.Updates, Overlay.Onboarding, Overlay.About, Overlay.Donate, Overlay.RemoteButtons, Overlay.AskAi, Overlay.WhatsNew(), Overlay.Kids, Overlay.Remove,
     )
     // Any release's notes lead back to the one row for What's new.
@@ -322,17 +322,6 @@ private fun SettingsList(
             value = enabledPlugins?.let { if (it == 0) stringResource(R.string.sheets_plugins_none_on) else pluralStringResource(R.plurals.sheets_plugins_on, it, it) },
             onClick = onPlugins,
             focusRequester = focusFor(Overlay.Plugins),
-        )
-        val notificationsAllowed = access.isOn(Access.NowPlaying)
-        SheetRow(
-            icon = LoungeIcons.Bell,
-            title = stringResource(DesignR.string.common_notifications),
-            subtitle = stringResource(R.string.sheets_notifications_subtitle),
-            subtitleLines = WHOLE,
-            value = if (!notificationsAllowed) stringResource(R.string.sheets_not_allowed) else if (notificationsOn) on else off,
-            accent = if (notificationsAllowed && notificationsOn) colors.signal else colors.dust,
-            onClick = onNotifications,
-            focusRequester = focusFor(Overlay.NotificationSettings),
         )
         SheetRow(
             icon = LoungeIcons.Phone,
@@ -780,6 +769,23 @@ private fun ThisTvPage(focusFor: (Overlay?) -> FocusRequester?, language: String
             subtitle = stringResource(R.string.sheets_sound_subtitle),
             value = soundOutput()?.label(resources),
             onClick = { runCatching { context.startActivity(screen) } },
+        )
+    }
+    // The public panels are exported by Fire OS 8. Other settings use its grid.
+    listOf(
+        "Applications" to "applications.ApplicationsActivity",
+        "Appareil et logiciel" to "device.DeviceActivity",
+        "Bluetooth" to "controllers_bluetooth_devices.ControllersAndBluetoothActivity",
+    ).forEach { (label, panel) ->
+        SheetRow(
+            icon = SettingsGlyphs.Cog,
+            title = label,
+            subtitle = "Fire TV",
+            onClick = {
+                val pkg = "com.amazon.tv.settings.v2"
+                runCatching { context.startActivity(Intent().setClassName(pkg, "$pkg.tv.$panel").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { tvSettings?.let { fallback -> runCatching { context.startActivity(fallback) } } }
+            },
         )
     }
     tvSettings?.let { screen ->

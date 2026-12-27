@@ -96,7 +96,9 @@ fn the_app_is_the_one_chosen_or_the_first_one_on_the_tv() {
     // A value no app goes by, or none at all, leaves it to Lounge.
     assert_eq!(App::of(Some("findroid"), Some(&has(&[App::Wholphin]))), App::Wholphin);
     assert_eq!(App::of(Some(""), Some(&has(&[App::Moonfin]))), App::Moonfin);
-    // Left to Lounge: the first of them that is there, Jellyfin's own app before the rest.
+    // TCL prefers Wholphin in automatic mode, while respecting an explicit choice.
+    assert_eq!(App::of(Some("auto"), Some(&has(&[App::Jellyfin, App::Wholphin]))), App::Wholphin);
+    assert_eq!(App::of(Some("jellyfin"), Some(&has(&[App::Jellyfin, App::Wholphin]))), App::Jellyfin);
     assert_eq!(App::of(Some("auto"), Some(&has(&[App::Wholphin]))), App::Wholphin);
     assert_eq!(App::of(None, Some(&has(&[App::Fladder, App::Moonfin]))), App::Moonfin);
     assert_eq!(App::of(Some("auto"), Some(&has(&[App::Streamyfin, App::Jellyfin]))), App::Jellyfin);
@@ -941,4 +943,23 @@ fn signed_out_with_a_username_and_password_in_the_settings_it_signs_in_with_them
     let session = Session::connect(true).unwrap().unwrap();
     assert_eq!((session.token.as_str(), tv.kept("token").as_deref(), tv.requests().len()), ("fresh", Some(&b"fresh"[..]), 1));
     assert_eq!(tv.kept("session_for"), Some(format!("{JF}\nann").into_bytes()));
+}
+
+#[test]
+fn gallery_pages_are_independent_and_wrap() {
+    let tv = signed_in();
+    let url = |kind: &str, start: usize| format!("{JF}/Users/u1/Items?Recursive=true&IncludeItemTypes={kind}&SortBy=SortName&SortOrder=Ascending&StartIndex={start}&Limit=24&EnableTotalRecordCount=true&EnableUserData=false&ImageTypes=Backdrop&EnableImageTypes=Backdrop");
+    tv.answer(&url("Movie", 0), r#"{"TotalRecordCount":3,"Items":[{"Id":"a","Type":"Movie","Name":"A","BackdropImageTags":["x"]},{"Id":"b","Type":"Movie"}]}"#)
+      .answer(&url("Series", 0), r#"{"TotalRecordCount":1,"Items":[{"Id":"c","Type":"Series","Name":"C","BackdropImageTags":["z"]},{"Id":"p","Type":"Series","ImageTags":{"Primary":"p"}}]}"#)
+      .answer(&url("Movie", 2), r#"{"TotalRecordCount":3,"Items":[{"Id":"d","Type":"Movie","Name":"D","BackdropImageTags":["y"]}]}"#);
+    let s = Session { server: JF.into(), token: "tok".into(), user_id: "u1".into(), device_id: "tv-1".into(), latest_excludes: Vec::new(), app: App::Wholphin };
+    let first = s.gallery();
+    assert_eq!(first.len(), 2);
+    assert!(first.iter().all(|i| i.thumbnail.as_deref().unwrap().contains("/Images/Backdrop/0?tag=")));
+    assert!(first.iter().all(|i| i.kind == ItemKind::Wallpaper));
+    assert!(first.iter().any(|i| i.title == "A" && !i.framed));
+    assert!(first.iter().any(|i| i.title == "C" && !i.framed));
+    assert_eq!(host::kv_get_string("gallery_Series").as_deref(), Some("0"));
+    assert!(s.gallery().iter().any(|i| i.title == "D"));
+    assert_eq!(host::kv_get_string("gallery_Movie").as_deref(), Some("0"));
 }

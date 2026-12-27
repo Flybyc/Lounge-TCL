@@ -1,3 +1,9 @@
+## Lounge TCL 1.2.1-tcl.2
+
+Cette adaptation communautaire de Lounge pour les téléviseurs TCL Fire TV intègre Wholphin, les menus Fire OS et une galerie de veille. Le service facultatif Retour Lounge TCL complète Home on Fire. [Installation, compilation et limites](TCL.md)
+
+---
+
 <p align="center">
   <img src="docs/logo.png" width="96" alt="">
 </p>
